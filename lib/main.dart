@@ -29,6 +29,7 @@ class MusicPlayerScreen extends StatefulWidget {
 }
 
 class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
+  // --- BIẾN TRẠNG THÁI ---
   final AudioPlayer _player = AudioPlayer();
   final PlayerController _waveController = PlayerController();
 
@@ -40,18 +41,22 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
   List<String> recentFileNames = [];
   List<String> recentFilePaths = [];
 
+  // --- BIẾN ĐIỀU HƯỚNG & MODE ---
+  int _currentTabIndex = 0; // 0: Player, 1: Library
+  String _currentMode = "Loop"; // Mark, Loop, Lyrics
+
   @override
   void initState() {
     super.initState();
     _loadRecentFiles();
-
     _player.positionStream.listen((pos) {
-      if (startPoint != null && endPoint != null && pos >= endPoint!) {
+      if (_currentMode == "Loop" && startPoint != null && endPoint != null && pos >= endPoint!) {
         _player.seek(startPoint!);
       }
     });
   }
 
+  // --- LOGIC LƯU/TẢI/PHÁT ---
   Future<void> _loadRecentFiles() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
@@ -60,66 +65,28 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     });
   }
 
-  // SỬA LỖI LOGIC LƯU TẠI ĐÂY
   Future<void> _saveRecentFile(String name, String path) async {
     final prefs = await SharedPreferences.getInstance();
-
-    // 1. Tạo bản sao mới hoàn toàn để xử lý tránh xung đột logic
-    List<String> currentNames = List.from(recentFileNames);
-    List<String> currentPaths = List.from(recentFilePaths);
-
-    // 2. Nếu bài đã tồn tại, xóa nó ở vị trí cũ
-    int existingIndex = currentPaths.indexOf(path);
-    if (existingIndex != -1) {
-      currentNames.removeAt(existingIndex);
-      currentPaths.removeAt(existingIndex);
-    }
-
-    // 3. Chèn lên vị trí đầu tiên
-    currentNames.insert(0, name);
-    currentPaths.insert(0, path);
-
-    // 4. Giới hạn danh sách (ví dụ 8 bài cho rộng rãi trên Tablet)
-    if (currentNames.length > 8) {
-      currentNames.removeLast();
-      currentPaths.removeLast();
-    }
-
-    // 5. Lưu vào bộ nhớ máy
-    await prefs.setStringList('recentNames', currentNames);
-    await prefs.setStringList('recentPaths', currentPaths);
-
-    // 6. Cập nhật lại biến State để giao diện thay đổi
-    setState(() {
-      recentFileNames = currentNames;
-      recentFilePaths = currentPaths;
-    });
+    List<String> names = List.from(recentFileNames);
+    List<String> paths = List.from(recentFilePaths);
+    int idx = paths.indexOf(path);
+    if (idx != -1) { names.removeAt(idx); paths.removeAt(idx); }
+    names.insert(0, name); paths.insert(0, path);
+    if (names.length > 8) { names.removeLast(); paths.removeLast(); }
+    await prefs.setStringList('recentNames', names);
+    await prefs.setStringList('recentPaths', paths);
+    setState(() { recentFileNames = names; recentFilePaths = paths; });
   }
 
-  // SỬA LỖI CÚ PHÁP VÀ ĐỒNG BỘ UI TẠI ĐÂY
   Future<void> _playFile(String name, String path) async {
     try {
-      setState(() {
-        fileName = name;
-        isPlaying = true;
-        startPoint = null;
-        endPoint = null;
-      });
-
+      setState(() { fileName = name; isPlaying = true; _currentTabIndex = 0; });
       await _player.setFilePath(path);
       await _waveController.preparePlayer(path: path, shouldExtractWaveform: true);
-
-      // Lưu file vào danh sách gần đây
       await _saveRecentFile(name, path);
-
       _player.play();
     } catch (e) {
-      debugPrint("Lỗi phát nhạc: $e");
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Không thể mở file: $name")),
-        ); // Đã thêm dấu đóng ngoặc bị thiếu
-      }
+      debugPrint("Lỗi: $e");
     }
   }
 
@@ -130,105 +97,144 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     }
   }
 
+  // --- CÁC GIAO DIỆN CON ---
+
+  // 1. Tab Trình Phát Chính
+  Widget _buildPlayerTab() {
+    return Column(
+      children: [
+        const SizedBox(height: 20),
+        WaveformDisplay(controller: _waveController),
+        const SizedBox(height: 10),
+
+        // Thanh tiến trình
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 30),
+          child: StreamBuilder<Duration>(
+            stream: _player.positionStream,
+            builder: (context, snapshot) {
+              return ProgressBar(
+                progress: snapshot.data ?? Duration.zero,
+                total: _player.duration ?? Duration.zero,
+                onSeek: (d) => _player.seek(d),
+                progressBarColor: Colors.cyanAccent,
+                thumbColor: Colors.cyanAccent,
+              );
+            },
+          ),
+        ),
+
+        const Spacer(),
+
+        // Hiển thị giao diện tùy theo Mode đã chọn
+        if (_currentMode == "Loop")
+          LoopManagerUI(
+            start: startPoint, end: endPoint,
+            onSetA: () => setState(() => startPoint = _player.position),
+            onSetB: () => setState(() => endPoint = _player.position),
+            onClear: () => setState(() { startPoint = null; endPoint = null; }),
+          ),
+
+        if (_currentMode == "Mark")
+          const Center(child: Text("CHẾ ĐỘ ĐÁNH DẤU (Đang phát triển)", style: TextStyle(color: Colors.orange))),
+
+        if (_currentMode == "Lyrics")
+          const Center(child: Text("CHẾ ĐỘ LỜI NHẠC (Đang phát triển)", style: TextStyle(color: Colors.pinkAccent))),
+
+        const SizedBox(height: 20),
+
+        GlassAudioControls(
+          isPlaying: isPlaying,
+          onPlayPause: () { setState(() => isPlaying = !isPlaying); isPlaying ? _player.play() : _player.pause(); },
+          onSpeedChanged: (s) => _player.setSpeed(s),
+          onPitchChanged: (p) => _player.setPitch(p),
+          onSeekBack: () => _player.seek(_player.position - const Duration(seconds: 5)),
+          onSeekForward: () => _player.seek(_player.position + const Duration(seconds: 5)),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  // 2. Tab Thư Viện (Đầu vào)
+  Widget _buildLibraryTab() {
+    return Column(
+      children: [
+        const SizedBox(height: 40),
+        ElevatedButton.icon(
+          onPressed: _pickFile,
+          icon: const Icon(Icons.add),
+          label: const Text("MỞ FILE NHẠC MỚI"),
+          style: ElevatedButton.styleFrom(minimumSize: const Size(200, 50)),
+        ),
+        const SizedBox(height: 30),
+        Expanded(
+          child: RecentFilesUI(
+            recentFiles: recentFileNames,
+            onFileTap: (index) => _playFile(recentFileNames[index], recentFilePaths[index]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 3. Menu chọn Mode (Nút 4 ô vuông)
+  void _showModeMenu() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.repeat, color: Colors.cyanAccent),
+            title: const Text("Chế độ Lặp đoạn (Loop)"),
+            onTap: () { setState(() => _currentMode = "Loop"); Navigator.pop(context); },
+          ),
+          ListTile(
+            leading: const Icon(Icons.location_on, color: Colors.orange),
+            title: const Text("Chế độ Đánh dấu (Mark)"),
+            onTap: () { setState(() => _currentMode = "Mark"); Navigator.pop(context); },
+          ),
+          ListTile(
+            leading: const Icon(Icons.lyrics, color: Colors.pinkAccent),
+            title: const Text("Chế độ Lời nhạc (Lyrics)"),
+            onTap: () { setState(() => _currentMode = "Lyrics"); Navigator.pop(context); },
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        title: Text(fileName, style: const TextStyle(fontSize: 15)),
+        backgroundColor: Colors.black,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.grid_view_rounded, color: Colors.cyanAccent),
+            onPressed: _showModeMenu,
+          )
+        ],
+      ),
       body: Container(
         decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                colors: [Colors.blueGrey, Colors.black],
-                begin: Alignment.topCenter
-            )
+            gradient: LinearGradient(colors: [Colors.black, Colors.blueGrey], begin: Alignment.bottomCenter)
         ),
-        child: Column(
-          children: [
-            const SizedBox(height: 40),
-            WaveformDisplay(controller: _waveController),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                fileName,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 30),
-              child: StreamBuilder<Duration>(
-                stream: _player.positionStream,
-                builder: (context, snapshot) {
-                  return ProgressBar(
-                    progress: snapshot.data ?? Duration.zero,
-                    buffered: _player.bufferedPosition,
-                    total: _player.duration ?? Duration.zero,
-                    onSeek: (duration) => _player.seek(duration),
-                    progressBarColor: Colors.cyanAccent,
-                    thumbColor: Colors.cyanAccent,
-                  );
-                },
-              ),
-            ),
-
-            const Spacer(),
-
-            // HIỂN THỊ DANH SÁCH GẦN ĐÂY
-            RecentFilesUI(
-              recentFiles: recentFileNames,
-              onFileTap: (index) => _playFile(recentFileNames[index], recentFilePaths[index]),
-            ),
-
-            const SizedBox(height: 20),
-
-            LoopManagerUI(
-              start: startPoint,
-              end: endPoint,
-              onSetA: () => setState(() => startPoint = _player.position),
-              onSetB: () => setState(() => endPoint = _player.position),
-              onClear: () => setState(() { startPoint = null; endPoint = null; }),
-            ),
-
-            const SizedBox(height: 20),
-
-            GlassAudioControls(
-              isPlaying: isPlaying,
-              onPlayPause: () {
-                setState(() => isPlaying = !isPlaying);
-                isPlaying ? _player.play() : _player.pause();
-              },
-              onSpeedChanged: (s) => _player.setSpeed(s),
-              onPitchChanged: (p) => _player.setPitch(p),
-              // LOGIC TUA NHẠC:
-              onSeekBack: () {
-                final currentPos = _player.position;
-                _player.seek(currentPos - const Duration(seconds: 5));
-              },
-              onSeekForward: () {
-                final currentPos = _player.position;
-                _player.seek(currentPos + const Duration(seconds: 5));
-              },
-            ),
-
-            const SizedBox(height: 30),
-
-            ElevatedButton.icon(
-              onPressed: _pickFile,
-              icon: const Icon(Icons.music_note),
-              label: const Text("MỞ FILE MỚI"),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blueAccent.withOpacity(0.3),
-                  padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15)
-              ),
-            ),
-
-            const SizedBox(height: 30),
-          ],
-        ),
+        child: _currentTabIndex == 0 ? _buildPlayerTab() : _buildLibraryTab(),
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentTabIndex,
+        selectedItemColor: Colors.cyanAccent,
+        onTap: (index) => setState(() => _currentTabIndex = index),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.music_note), label: "Trình phát"),
+          BottomNavigationBarItem(icon: Icon(Icons.library_music), label: "Thư viện"),
+        ],
       ),
     );
   }
