@@ -40,10 +40,11 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
   List<String> recentFileNames = [];
   List<String> recentFilePaths = [];
+  List<Duration> markers = []; // Danh sách các điểm đánh dấu
 
   // --- BIẾN ĐIỀU HƯỚNG & MODE ---
-  int _currentTabIndex = 0; // 0: Player, 1: Library
-  String _currentMode = "Loop"; // Mark, Loop, Lyrics
+  int _currentTabIndex = 0;
+  String _currentMode = "Loop";
 
   @override
   void initState() {
@@ -80,7 +81,12 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
   Future<void> _playFile(String name, String path) async {
     try {
-      setState(() { fileName = name; isPlaying = true; _currentTabIndex = 0; });
+      setState(() {
+        fileName = name;
+        isPlaying = true;
+        _currentTabIndex = 0;
+        markers.clear(); // Xóa mark cũ khi đổi bài
+      });
       await _player.setFilePath(path);
       await _waveController.preparePlayer(path: path, shouldExtractWaveform: true);
       await _saveRecentFile(name, path);
@@ -99,15 +105,30 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
   // --- CÁC GIAO DIỆN CON ---
 
-  // 1. Tab Trình Phát Chính
   Widget _buildPlayerTab() {
     return Column(
       children: [
         const SizedBox(height: 20),
-        WaveformDisplay(controller: _waveController),
+
+        // Stack để vẽ vạch Marker đè lên sóng âm
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            WaveformDisplay(controller: _waveController),
+            // Hiển thị các vạch kẻ Marker
+            if (_player.duration != null)
+              ...markers.map((mark) {
+                double ratio = mark.inMilliseconds / _player.duration!.inMilliseconds;
+                return Positioned(
+                  left: (MediaQuery.of(context).size.width * 0.8) * ratio + (MediaQuery.of(context).size.width * 0.1),
+                  child: Container(width: 2, height: 60, color: Colors.orange),
+                );
+              }).toList(),
+          ],
+        ),
+
         const SizedBox(height: 10),
 
-        // Thanh tiến trình
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 30),
           child: StreamBuilder<Duration>(
@@ -126,7 +147,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
         const Spacer(),
 
-        // Hiển thị giao diện tùy theo Mode đã chọn
+        // ĐIỀU KHIỂN RIÊNG CHO TỪNG MODE
         if (_currentMode == "Loop")
           LoopManagerUI(
             start: startPoint, end: endPoint,
@@ -136,7 +157,37 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
           ),
 
         if (_currentMode == "Mark")
-          const Center(child: Text("CHẾ ĐỘ ĐÁNH DẤU (Đang phát triển)", style: TextStyle(color: Colors.orange))),
+          Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () => setState(() => markers.add(_player.position)),
+                    icon: const Icon(Icons.location_on),
+                    label: const Text("ĐÁNH DẤU"),
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                  ),
+                  const SizedBox(width: 10),
+                  TextButton(onPressed: () => setState(() => markers.clear()), child: const Text("XÓA HẾT")),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: markers.map((m) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ActionChip(
+                      label: Text("${m.inMinutes}:${(m.inSeconds % 60).toString().padLeft(2, '0')}"),
+                      onPressed: () => _player.seek(m),
+                      onDeleted: () => setState(() => markers.remove(m)),
+                    ),
+                  )).toList(),
+                ),
+              )
+            ],
+          ),
 
         if (_currentMode == "Lyrics")
           const Center(child: Text("CHẾ ĐỘ LỜI NHẠC (Đang phát triển)", style: TextStyle(color: Colors.pinkAccent))),
@@ -156,7 +207,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     );
   }
 
-  // 2. Tab Thư Viện (Đầu vào)
   Widget _buildLibraryTab() {
     return Column(
       children: [
@@ -178,7 +228,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     );
   }
 
-  // 3. Menu chọn Mode (Nút 4 ô vuông)
   void _showModeMenu() {
     showModalBottomSheet(
       context: context,
