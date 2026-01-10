@@ -65,15 +65,15 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
   Future<void> _saveRecentFile(String name, String path) async {
     final prefs = await SharedPreferences.getInstance();
-    List<String> names = List.from(recentFileNames);
-    List<String> paths = List.from(recentFilePaths);
-    int idx = paths.indexOf(path);
-    if (idx != -1) { names.removeAt(idx); paths.removeAt(idx); }
-    names.insert(0, name); paths.insert(0, path);
-    if (names.length > 8) { names.removeLast(); paths.removeLast(); }
-    await prefs.setStringList('recentNames', names);
-    await prefs.setStringList('recentPaths', paths);
-    setState(() { recentFileNames = names; recentFilePaths = paths; });
+    List<String> currentNames = List.from(recentFileNames);
+    List<String> currentPaths = List.from(recentFilePaths);
+    int idx = currentPaths.indexOf(path);
+    if (idx != -1) { currentNames.removeAt(idx); currentPaths.removeAt(idx); }
+    currentNames.insert(0, name); currentPaths.insert(0, path);
+    if (currentNames.length > 8) { currentNames.removeLast(); currentPaths.removeLast(); }
+    await prefs.setStringList('recentNames', currentNames);
+    await prefs.setStringList('recentPaths', currentPaths);
+    setState(() { recentFileNames = currentNames; recentFilePaths = currentPaths; });
   }
 
   Future<void> _playFile(String name, String path) async {
@@ -104,12 +104,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     return Column(
       children: [
         const SizedBox(height: 20),
-
         Stack(
           alignment: Alignment.center,
           children: [
             WaveformDisplay(controller: _waveController),
-            // Sửa lỗi spread operator và vẽ Marker
             if (_player.duration != null)
               ...markers.map((mark) {
                 double ratio = mark.inMilliseconds / _player.duration!.inMilliseconds;
@@ -117,12 +115,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                   left: (MediaQuery.of(context).size.width * 0.8) * ratio + (MediaQuery.of(context).size.width * 0.1),
                   child: Container(width: 2, height: 60, color: Colors.orange),
                 );
-              }), // Đã bỏ .toList() thừa ở đây
+              }),
           ],
         ),
-
         const SizedBox(height: 10),
-
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 30),
           child: StreamBuilder<Duration>(
@@ -138,10 +134,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
             },
           ),
         ),
-
         const Spacer(),
-
-        // Hiển thị UI theo Mode
         if (_currentMode == "Loop")
           LoopManagerUI(
             start: startPoint, end: endPoint,
@@ -149,7 +142,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
             onSetB: () => setState(() => endPoint = _player.position),
             onClear: () => setState(() { startPoint = null; endPoint = null; }),
           ),
-
         if (_currentMode == "Mark")
           Column(
             children: [
@@ -182,7 +174,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                         onPressed: () => _player.seek(m),
                         onDeleted: () => setState(() => markers.remove(m)),
                         deleteIconColor: Colors.white,
-                        backgroundColor: Colors.orange.withOpacity(0.3),
+                        backgroundColor: Colors.orange.withValues(alpha: 0.3),
                       ),
                     )).toList(),
                   ),
@@ -190,12 +182,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
               )
             ],
           ),
-
         if (_currentMode == "Lyrics")
           const Center(child: Text("CHẾ ĐỘ LỜI NHẠC (Đang phát triển)", style: TextStyle(color: Colors.pinkAccent))),
-
         const SizedBox(height: 20),
-
         GlassAudioControls(
           isPlaying: isPlaying,
           onPlayPause: () { setState(() => isPlaying = !isPlaying); isPlaying ? _player.play() : _player.pause(); },
@@ -274,7 +263,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       ),
       body: Container(
         decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Colors.black, Colors.blueGrey], begin: Alignment.bottom_center)
+            gradient: LinearGradient(colors: [Colors.black, Colors.blueGrey], begin: Alignment.bottomCenter)
         ),
         child: _currentTabIndex == 0 ? _buildPlayerTab() : _buildLibraryTab(),
       ),
