@@ -29,7 +29,6 @@ class MusicPlayerScreen extends StatefulWidget {
 }
 
 class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
-  // --- BIẾN TRẠNG THÁI ---
   final AudioPlayer _player = AudioPlayer();
   final PlayerController _waveController = PlayerController();
 
@@ -40,9 +39,8 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
   List<String> recentFileNames = [];
   List<String> recentFilePaths = [];
-  List<Duration> markers = []; // Danh sách các điểm đánh dấu
+  List<Duration> markers = [];
 
-  // --- BIẾN ĐIỀU HƯỚNG & MODE ---
   int _currentTabIndex = 0;
   String _currentMode = "Loop";
 
@@ -57,7 +55,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     });
   }
 
-  // --- LOGIC LƯU/TẢI/PHÁT ---
   Future<void> _loadRecentFiles() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
@@ -85,7 +82,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         fileName = name;
         isPlaying = true;
         _currentTabIndex = 0;
-        markers.clear(); // Xóa mark cũ khi đổi bài
+        markers.clear();
       });
       await _player.setFilePath(path);
       await _waveController.preparePlayer(path: path, shouldExtractWaveform: true);
@@ -103,19 +100,16 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     }
   }
 
-  // --- CÁC GIAO DIỆN CON ---
-
   Widget _buildPlayerTab() {
     return Column(
       children: [
         const SizedBox(height: 20),
 
-        // Stack để vẽ vạch Marker đè lên sóng âm
         Stack(
           alignment: Alignment.center,
           children: [
             WaveformDisplay(controller: _waveController),
-            // Hiển thị các vạch kẻ Marker
+            // Sửa lỗi spread operator và vẽ Marker
             if (_player.duration != null)
               ...markers.map((mark) {
                 double ratio = mark.inMilliseconds / _player.duration!.inMilliseconds;
@@ -123,7 +117,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                   left: (MediaQuery.of(context).size.width * 0.8) * ratio + (MediaQuery.of(context).size.width * 0.1),
                   child: Container(width: 2, height: 60, color: Colors.orange),
                 );
-              }).toList(),
+              }), // Đã bỏ .toList() thừa ở đây
           ],
         ),
 
@@ -147,7 +141,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
         const Spacer(),
 
-        // ĐIỀU KHIỂN RIÊNG CHO TỪNG MODE
+        // Hiển thị UI theo Mode
         if (_currentMode == "Loop")
           LoopManagerUI(
             start: startPoint, end: endPoint,
@@ -169,21 +163,29 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
                   ),
                   const SizedBox(width: 10),
-                  TextButton(onPressed: () => setState(() => markers.clear()), child: const Text("XÓA HẾT")),
+                  TextButton(
+                      onPressed: () => setState(() => markers.clear()),
+                      child: const Text("XÓA HẾT", style: TextStyle(color: Colors.white70))
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: markers.map((m) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ActionChip(
-                      label: Text("${m.inMinutes}:${(m.inSeconds % 60).toString().padLeft(2, '0')}"),
-                      onPressed: () => _player.seek(m),
-                      onDeleted: () => setState(() => markers.remove(m)),
-                    ),
-                  )).toList(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: markers.map((m) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: InputChip(
+                        label: Text("${m.inMinutes}:${(m.inSeconds % 60).toString().padLeft(2, '0')}"),
+                        onPressed: () => _player.seek(m),
+                        onDeleted: () => setState(() => markers.remove(m)),
+                        deleteIconColor: Colors.white,
+                        backgroundColor: Colors.orange.withOpacity(0.3),
+                      ),
+                    )).toList(),
+                  ),
                 ),
               )
             ],
@@ -272,7 +274,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       ),
       body: Container(
         decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Colors.black, Colors.blueGrey], begin: Alignment.bottomCenter)
+            gradient: LinearGradient(colors: [Colors.black, Colors.blueGrey], begin: Alignment.bottom_center)
         ),
         child: _currentTabIndex == 0 ? _buildPlayerTab() : _buildLibraryTab(),
       ),
