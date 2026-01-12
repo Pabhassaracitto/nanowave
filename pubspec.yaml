@@ -30,7 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
+  http: ^1.1.0
+  google_generative_ai: ^0.4.4 # Thư viện chính chủ của Google cho Gemini
   cupertino_icons: ^1.0.6
   just_audio: ^0.9.36
   file_picker: ^8.0.3
